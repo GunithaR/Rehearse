@@ -13,10 +13,10 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
-const (
-	image       = "postgres:18"
-	stopTimeout = 30 * time.Second
-)
+// Image is the Docker image of the temporary server.
+const Image = "postgres:18"
+
+const stopTimeout = 30 * time.Second
 
 // The Docker library prints setup details by default. Failures still come back
 // as errors, so its log output is turned off.
@@ -33,7 +33,7 @@ type Server struct {
 // Start runs Postgres in Docker and waits until it accepts connections.
 // The caller must call Stop when it is done.
 func Start(ctx context.Context) (*Server, error) {
-	container, err := tcpostgres.Run(ctx, image, tcpostgres.BasicWaitStrategies())
+	container, err := tcpostgres.Run(ctx, Image, tcpostgres.BasicWaitStrategies())
 	server := &Server{container: container}
 	if err != nil {
 		// A container can exist even when starting it failed.

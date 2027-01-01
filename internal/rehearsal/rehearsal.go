@@ -18,7 +18,9 @@ type Options struct {
 
 // Result holds what was measured.
 type Result struct {
-	MigrationTime time.Duration
+	PostgresImage      string
+	MigrationStartedAt time.Time
+	MigrationTime      time.Duration
 }
 
 // Run starts a temporary Postgres, applies the schema and runs the migration.
@@ -32,29 +34,33 @@ func Run(ctx context.Context, opts Options) (result Result, err error) {
 		err = errors.Join(err, server.Stop())
 	}()
 
-	if _, err := execute(ctx, server, opts.SchemaSQL); err != nil {
+	if _, _, err := execute(ctx, server, opts.SchemaSQL); err != nil {
 		return Result{}, fmt.Errorf("schema failed: %w", err)
 	}
 
-	migrationTime, err := execute(ctx, server, opts.MigrationSQL)
+	startedAt, migrationTime, err := execute(ctx, server, opts.MigrationSQL)
 	if err != nil {
 		return Result{}, fmt.Errorf("migration failed: %w", err)
 	}
-	return Result{MigrationTime: migrationTime}, nil
+	return Result{
+		PostgresImage:      postgres.Image,
+		MigrationStartedAt: startedAt,
+		MigrationTime:      migrationTime,
+	}, nil
 }
 
 // execute runs SQL on its own connection, so settings changed by the schema
 // file cannot affect the migration. It times only the SQL, not connecting.
 //
 // Postgres runs several statements sent together as one transaction.
-func execute(ctx context.Context, server *postgres.Server, sql string) (time.Duration, error) {
+func execute(ctx context.Context, server *postgres.Server, sql string) (startedAt time.Time, duration time.Duration, err error) {
 	conn, err := server.Connect(ctx)
 	if err != nil {
-		return 0, err
+		return time.Time{}, 0, err
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
 
-	start := time.Now()
+	startedAt = time.Now()
 	_, err = conn.Exec(ctx, sql)
-	return time.Since(start), err
+	return startedAt, time.Since(startedAt), err
 }

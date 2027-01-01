@@ -54,6 +54,7 @@ func TestRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			before := time.Now()
 			result, err := Run(t.Context(), Options{SchemaSQL: tt.schema, MigrationSQL: tt.migration})
 
 			if tt.wantErr != "" {
@@ -67,6 +68,12 @@ func TestRun(t *testing.T) {
 			}
 			if result.MigrationTime <= tt.minTime {
 				t.Errorf("migration time = %v, want more than %v", result.MigrationTime, tt.minTime)
+			}
+			if result.MigrationStartedAt.Before(before) || result.MigrationStartedAt.After(time.Now()) {
+				t.Errorf("migration start = %v, want a time during this test", result.MigrationStartedAt)
+			}
+			if result.PostgresImage != "postgres:18" {
+				t.Errorf("Postgres image = %q, want postgres:18", result.PostgresImage)
 			}
 		})
 	}
