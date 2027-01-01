@@ -1,21 +1,22 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
-)
 
-var errNotImplemented = errors.New("running a migration is not implemented yet")
+	"github.com/GunithaR/Rehearse/internal/rehearsal"
+)
 
 type runOptions struct {
 	schemaPath    string
 	migrationPath string
 }
 
-func newRunCommand() *cobra.Command {
+func newRunCommand(rehearse Rehearser) *cobra.Command {
 	var opts runOptions
 
 	cmd := &cobra.Command{
@@ -23,8 +24,8 @@ func newRunCommand() *cobra.Command {
 		Short:   "Run one migration file and report the result",
 		Example: "  rehearse run --schema schema.sql --migration add_index.sql",
 		Args:    cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return run(opts)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return run(cmd, opts, rehearse)
 		},
 	}
 
@@ -36,24 +37,37 @@ func newRunCommand() *cobra.Command {
 	return cmd
 }
 
-func run(opts runOptions) error {
-	if err := checkFile("schema", opts.schemaPath); err != nil {
+func run(cmd *cobra.Command, opts runOptions, rehearse Rehearser) error {
+	// Read both files first, so a wrong path fails before the slow work starts.
+	schemaSQL, err := readSQL("schema", opts.schemaPath)
+	if err != nil {
 		return err
 	}
-	if err := checkFile("migration", opts.migrationPath); err != nil {
+	migrationSQL, err := readSQL("migration", opts.migrationPath)
+	if err != nil {
 		return err
 	}
-	return errNotImplemented
+
+	cmd.PrintErrln("Starting Postgres in Docker (the first run also downloads it)...")
+	result, err := rehearse(cmd.Context(), rehearsal.Options{
+		SchemaSQL:    schemaSQL,
+		MigrationSQL: migrationSQL,
+	})
+	if err != nil {
+		return err
+	}
+
+	fmt.Fprintf(cmd.OutOrStdout(), "Migration finished in %v\n", result.MigrationTime.Round(10*time.Microsecond))
+	return nil
 }
 
-// checkFile reports a problem with an input file before any slow work starts.
-func checkFile(name, path string) error {
-	info, err := os.Stat(path)
+func readSQL(name, path string) (string, error) {
+	content, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("cannot read %s file: %w", name, err)
+		return "", fmt.Errorf("cannot read %s file: %w", name, err)
 	}
-	if info.IsDir() {
-		return fmt.Errorf("%s file %q is a directory", name, path)
+	if strings.TrimSpace(string(content)) == "" {
+		return "", fmt.Errorf("%s file %q is empty", name, path)
 	}
-	return nil
+	return string(content), nil
 }

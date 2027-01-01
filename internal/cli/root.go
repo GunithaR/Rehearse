@@ -2,10 +2,13 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
+
+	"github.com/GunithaR/Rehearse/internal/rehearsal"
 )
 
 // Exit codes. Code 1 is reserved for a migration that fails its rehearsal, so
@@ -15,22 +18,26 @@ const (
 	exitError = 2
 )
 
+// Rehearser runs one rehearsal. main passes in the real one, and tests pass in
+// a fake one that does not need Docker.
+type Rehearser func(context.Context, rehearsal.Options) (rehearsal.Result, error)
+
 // Execute runs the command line and returns the process exit code. It is the
 // only place that prints errors.
-func Execute(args []string, stdout, stderr io.Writer) int {
-	root := newRootCommand()
+func Execute(ctx context.Context, args []string, stdout, stderr io.Writer, rehearse Rehearser) int {
+	root := newRootCommand(rehearse)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	if err := root.Execute(); err != nil {
+	if err := root.ExecuteContext(ctx); err != nil {
 		fmt.Fprintf(stderr, "rehearse: %v\n", err)
 		return exitError
 	}
 	return exitOK
 }
 
-func newRootCommand() *cobra.Command {
+func newRootCommand(rehearse Rehearser) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "rehearse",
 		Short: "Rehearse a Postgres migration under simulated traffic",
@@ -38,6 +45,6 @@ func newRootCommand() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
-	root.AddCommand(newRunCommand())
+	root.AddCommand(newRunCommand(rehearse))
 	return root
 }
