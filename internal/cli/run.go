@@ -61,7 +61,7 @@ func run(cmd *cobra.Command, opts runOptions, rehearse Rehearser) error {
 	}
 
 	fmt.Fprintf(cmd.OutOrStdout(), "Migration finished in %v\n", result.MigrationTime.Round(10*time.Microsecond))
-	
+
 	err = report.Write(opts.reportPath, report.Report{
 		Version: report.Version,
 		Settings: report.Settings{
